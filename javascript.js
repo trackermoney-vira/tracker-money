@@ -53,11 +53,12 @@ function RL() {
     katHapus: async (id, p) => ok(await sb.rpc('hapus_kategori', { p_id: id, p_pindah: p || null })),
     katUrut: async ids => ok(await sb.rpc('urut_kategori', { p_ids: ids })),
     rek: async () => ok(await sb.rpc('saldo_rekening', { p_bulan: blnAwal(hari()) })),
-    rekSimpan: async o => o.id ? ok(await sb.from('rekening').update({ nama: o.nama, jenis: o.jenis, warna: o.warna }).eq('id', o.id)).length ?? o.id : ok(await sb.from('rekening').insert({ nama: o.nama, jenis: o.jenis, warna: o.warna, urutan: o.urutan, saldo_awal: o.saldo_awal || 0 }).select('id').single()).id,
+    rekSimpan: async o => o.id ? (ok(await sb.from('rekening').update({ nama: o.nama, jenis: o.jenis, warna: o.warna }).eq('id', o.id)), o.id) : ok(await sb.from('rekening').insert({ nama: o.nama, jenis: o.jenis, warna: o.warna, urutan: o.urutan, saldo_awal: o.saldo_awal || 0 }).select('id').single()).id,
     rekSaldo: async (id, selisih) => { const r = ok(await sb.from('rekening').select('saldo_awal').eq('id', id).single()); ok(await sb.from('rekening').update({ saldo_awal: Number(r.saldo_awal) + selisih }).eq('id', id)); },
     rekHapus: async id => { const { error } = await sb.from('rekening').delete().eq('id', id); if (error) throw error.code === '23503' ? ramah('Masih ada catatan atau pindah uang yang memakai rekening ini. Pindahkan dulu catatannya.') : error; },
     pindah: async o => ok(await sb.rpc('pindah_uang', { p: o })),
     hapusPindah: async id => ok(await sb.rpc('hapus_pindah', { p_id: id })),
+    reset: async () => ok(await sb.rpc('reset_transaksi')),
     mutasi: async (rek, d, s) => ok(await sb.rpc('mutasi', { p_rek: rek, p_dari: d, p_sampai: s })),
     pindahList: async (d, s) => { let r = sb.from('pindah').select('tanggal,jumlah,biaya,a:rekening!pindah_dari_user_id_fkey(nama),b:rekening!pindah_ke_user_id_fkey(nama)').order('tanggal'); if (d) r = r.gte('tanggal', d); if (s) r = r.lt('tanggal', s); return ok(await r); },
     catatan: async ({ dari, sampai, q, kat, jenis, hal = 0, per = 30 }) => {
@@ -119,6 +120,7 @@ function PV() { // data contoh di memori, hanya saat IS_PREVIEW = true
     rekHapus: async id => { if (cat.some(c => c.rekening_id === id) || pin.some(p => p.dari === id || p.ke === id)) throw ramah('Masih ada catatan atau pindah uang yang memakai rekening ini. Pindahkan dulu catatannya.'); rek.splice(rek.findIndex(r => r.id === id), 1); await w(); },
     pindah: async o => { const id = 'p' + ++n; pin.push({ id, ...o }); if (o.biaya > 0) cat.push({ id: 'c' + ++n, toko: 'Biaya admin pindah uang', kategori_id: 'k5', total: o.biaya, ppn: 0, sumber: 'manual', jenis: 'keluar', tanggal: o.tanggal, rekening_id: o.dari, barang: [] }); return w(id); },
     hapusPindah: async id => { pin.splice(pin.findIndex(p => p.id === id), 1); await w(); },
+    reset: async () => { cat.length = 0; pin.length = 0; tg.length = 0; rek.forEach(r => r.saldo_awal = 0); await w(); },
     mutasi: async (rk, d, s) => { const u = cat.filter(c => c.rekening_id === rk).map(c => ({ id: c.id, tanggal: c.tanggal, judul: c.toko, info: (kat.find(k => k.id === c.kategori_id) || {}).nama, delta: c.jenis === 'masuk' ? c.total : -c.total, tipe: 'catatan' })).concat(pin.filter(p => p.dari === rk).map(p => ({ id: p.id, tanggal: p.tanggal, judul: 'Pindah ke ' + rek.find(r => r.id === p.ke).nama, info: 'Pindah uang', delta: -p.jumlah, tipe: 'pindah' })), pin.filter(p => p.ke === rk).map(p => ({ id: p.id, tanggal: p.tanggal, judul: 'Pindah dari ' + rek.find(r => r.id === p.dari).nama, info: 'Pindah uang', delta: p.jumlah, tipe: 'pindah' }))).sort((a, b) => a.tanggal.localeCompare(b.tanggal)); const sa = rek.find(r => r.id === rk).saldo_awal; if (sa) u.unshift({ id: rk, tanggal: u.length ? u[0].tanggal : H, judul: 'Saldo awal', info: 'Saldo yang diisi saat rekening ditambahkan atau dicocokkan', delta: sa, tipe: 'awal' }); let run = 0; u.forEach(x => { run += x.delta; x.saldo = run; }); return w(u.filter(x => x.tanggal >= d && x.tanggal < s).reverse()); },
     pindahList: async (d, s) => w(pin.filter(p => (!d || p.tanggal >= d) && (!s || p.tanggal < s)).map(p => ({ tanggal: p.tanggal, jumlah: p.jumlah, biaya: p.biaya || 0, a: { nama: rek.find(r => r.id === p.dari).nama }, b: { nama: rek.find(r => r.id === p.ke).nama } }))),
     catatan: async ({ dari, sampai, q, kat: k, jenis, hal = 0, per = 30 }) => { let r = cat.filter(c => (!dari || c.tanggal >= dari) && (!sampai || c.tanggal < sampai) && (!k || c.kategori_id === k) && (!jenis || c.jenis === jenis) && (!q || c.toko.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.tanggal.localeCompare(a.tanggal)); return w({ rows: r.slice(hal * per, hal * per + per), total: r.length }); },
@@ -149,7 +151,7 @@ const jml = (rs, j) => rs.filter(r => (r.jenis || 'keluar') === j).reduce((a, r)
 function pesan(e) {
   if (e?.ramah) return e.message;
   if (e?.status === 401 || e?.code === 'PGRST301' || /jwt/i.test(e?.message || '')) { S.u = null; go('masuk', 0, true); return 'Sesi habis, masuk lagi ya'; }
-  if (!navigator.onLine || e instanceof TypeError || /fetch|network/i.test(e?.message || '')) return 'Tidak bisa tersambung. Cek internetmu.';
+  if (!navigator.onLine || (e instanceof TypeError && /fetch|load|network/i.test(e.message)) || /fetch|network/i.test(e?.message || '')) return 'Tidak bisa tersambung. Cek internetmu.';
   if (/^(22|23)/.test(e?.code || '')) return 'Isiannya belum sesuai, cek lagi ya.';
   return 'Gagal, coba lagi sebentar.';
 }
@@ -168,6 +170,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('#kf [data-k]'); if (!b) { if (e.target.id === 'kf' && !$('#kf [disabled]')) tutupK(); return; }
   e.stopPropagation(); if (b.dataset.k === 'no') return tutupK(); if (b.disabled) return;
   const src = S.kSrc; if (src) for (const x in src.dataset) if (x !== 'a' && x !== 'ld') b.dataset[x] = src.dataset[x];
+  const rz = $('#rz'); if (rz && rz.value.trim().toUpperCase() !== 'RESET') { rz.focus(); return toast('Ketik RESET dulu untuk lanjut'); }
   const f = typeof S.kAksi === 'function' ? S.kAksi : H[S.kAksi]; await f(b); if (b.isConnected) tutupK();
 }, true);
 // aksi yang perlu dikonfirmasi dulu
@@ -534,7 +537,7 @@ R.pengaturan = () => {
   const it = (a, n, s, x = '') => `<button class="row sp" style="width:100%;text-align:left;padding:14px 0;border-bottom:1px solid var(--ln)" data-a="${a}" ${x}><span><div class="b s13" style="font-size:14px">${n}</div>${s ? `<div class="mu s12" style="margin-top:2px">${s}</div>` : ''}</span><span class="mu">${ic('chev', 18)}</span></button>`;
   render(`${head('Pengaturan')}<div class="card row"><div class="sw" style="width:48px;height:48px;border-radius:24px;background:var(--hg);font-size:18px">${E((S.set.nama || S.u?.email || 'U')[0].toUpperCase())}</div><div class="fl"><div class="b" style="font-size:15px">${E(S.set.nama || (S.u?.email || '').split('@')[0])}</div><div class="mu s12" style="overflow:hidden;text-overflow:ellipsis">${E(S.u?.email || '')}</div></div></div>
   <div class="card" style="padding:2px 16px"><div class="row sp" style="padding:14px 0;border-bottom:1px solid var(--ln)"><div class="b s13" style="font-size:14px">Tampilan</div><div class="row" style="padding:3px;border-radius:18px;background:var(--chip)">${mini('auto', 'Otomatis')}${mini('terang', 'Terang')}${mini('gelap', 'Gelap')}</div></div>
-  ${it('nav', 'Nama panggilan', E(S.set.nama || 'Belum diisi'), 'data-v="namaku" data-sk="1"')}${it('nav', 'Dompet & rekening', S.rek.length ? S.rek.length + ' rekening' : '', 'data-v="dompet"')}${it('nav', 'Atur kategori', S.kat.length + ' kategori', 'data-v="kategori"')}${it('nav', 'Ganti kata sandi', '', 'data-v="gantiSandi" data-sk="1"')}${it('nav', 'Unduh Excel', 'Cadangan datamu', 'data-v="unduh"')}${it('nav', 'Riwayat tagihan', '', 'data-v="riwayat"')}${it('pasang', 'Pasang di layar HP', 'Cara pasang aplikasi')}<button class="b s13" style="width:100%;text-align:left;padding:14px 0;color:#C23B3B;font-size:14px" data-a="keluar">Keluar</button></div><div class="c mu s12 mt">Tracker Money · versi 1.0</div>`);
+  ${it('nav', 'Nama panggilan', E(S.set.nama || 'Belum diisi'), 'data-v="namaku" data-sk="1"')}${it('nav', 'Dompet & rekening', S.rek.length ? S.rek.length + ' rekening' : '', 'data-v="dompet"')}${it('nav', 'Atur kategori', S.kat.length + ' kategori', 'data-v="kategori"')}${it('nav', 'Ganti kata sandi', '', 'data-v="gantiSandi" data-sk="1"')}${it('reset', 'Reset semua transaksi', 'Mulai dari nol')}${it('nav', 'Unduh Excel', 'Cadangan datamu', 'data-v="unduh"')}${it('nav', 'Riwayat tagihan', '', 'data-v="riwayat"')}${it('pasang', 'Pasang di layar HP', 'Cara pasang aplikasi')}<button class="b s13" style="width:100%;text-align:left;padding:14px 0;color:#C23B3B;font-size:14px" data-a="keluar">Keluar</button></div><div class="c mu s12 mt">Tracker Money · versi 1.0</div>`);
 };
 
 // ===== AKSI (klik) =====
@@ -621,6 +624,8 @@ const H = {
     const d = bacaP(); if (d.jumlah <= 0) throw ramah('Isi jumlah yang dipindah dulu'); if (!d.dari || !d.ke) throw ramah('Pilih rekening asal dan tujuannya'); if (d.dari === d.ke) throw ramah('Rekening asal dan tujuan harus beda'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d.tanggal)) throw ramah('Isi tanggalnya dulu');
     await A.pindah(d); S.rek = await A.rek(); toast('Uang sudah dipindah'); go('dompet', 0, true);
   }),
+  reset: b => tanya({ j: 'Reset semua transaksi?', s: 'Semua pengeluaran, pemasukan, pindah uang, dan tagihan akan dihapus. Saldo semua rekening jadi 0. Kategori, rekening, dan anggaran tetap ada.<br><b>Tidak bisa dikembalikan.</b> Kalau perlu cadangan, unduh Excel dulu.<div class="f"><label>Ketik RESET untuk lanjut</label><input class="in" id="rz" autocomplete="off" autocapitalize="characters" placeholder="RESET"></div>', ya: 'Ya, reset', r: 1 }, 'reset2', b),
+  reset2: b => busy(b, async () => { if (($('#rz')?.value || '').trim().toUpperCase() !== 'RESET') throw ramah('Ketik RESET dulu untuk lanjut'); await A.reset(); S.rek = await A.rek(); tutup(); toast('Semua transaksi sudah dihapus'); go('beranda', 0, true); }),
   keluar: b => tanya({ j: 'Keluar dari aplikasi?', s: 'Nanti perlu masuk lagi pakai email dan kata sandi.', ya: 'Ya, keluar', r: 1 }, 'keluar2', b),
   keluar2: b => busy(b, async () => { await A.keluar(); S.u = null; S.bg = null; tutup(); go('masuk', 0, true); }),
 };
