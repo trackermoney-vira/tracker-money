@@ -58,3 +58,6 @@ button{border:0;background:none;cursor:pointer;padding:0}
 #fb{width:118px}
 .pill{padding:7px 12px;border-radius:16px;border:1.5px solid var(--ln2);color:var(--mu);font-size:13px;font-weight:700;background:var(--card)}.pill.on{background:var(--pb);border-color:var(--pb);color:#fff}
 .dk .av{color:var(--acx)!important}
+
+/* iPhone: cegah zoom saat isi form */
+input,select,textarea{font-size:16px!important}html{-webkit-text-size-adjust:100%}
