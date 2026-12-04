@@ -302,12 +302,14 @@ R.form = async (p, ok) => {
   let F;
   if (p.draft) F = p.draft;
   else if (p.id) { loading(); const d = await A.satu(p.id); if (!ok()) return; F = { id: d.id, rekening_id: d.rekening_id, jenis: d.jenis || 'keluar', toko: d.toko, tanggal: d.tanggal, kategori_id: d.kategori_id, total: d.total, ppn: d.ppn, sumber: d.sumber, barang: d.barang }; }
-  else if (p.hasil) { const h = p.hasil, K = KK(); F = { jenis: 'keluar', toko: h.toko, tanggal: h.tanggal || hari(), kategori_id: (K.find(k => k.nama === h.kategori) || K.find(k => k.nama === 'Lainnya') || K[K.length - 1] || {}).id, total: h.total, ppn: h.ppn, sumber: 'foto', barang: h.barang, cek: h.perlu_cek }; }
+  else if (p.hasil) { const h = p.hasil, K = KK(); F = { jenis: 'keluar', toko: h.toko, tanggal: h.tanggal || hari(), kategori_id: (K.find(k => k.nama === h.kategori) || K.find(k => k.nama === 'Lainnya') || K[K.length - 1] || {}).id, total: h.total, ppn: h.ppn, sumber: 'foto', barang: h.barang, cek: h.perlu_cek, dis0: Number(h.diskon) || 0 }; }
   else { const j = p.jenis === 'masuk' ? 'masuk' : 'keluar'; F = { jenis: j, toko: '', tanggal: hari(), kategori_id: (j === 'masuk' ? KM() : KK())[0]?.id, total: 0, ppn: 0, sumber: 'manual', barang: [] }; }
   if (!S.rek.length) { S.rek = await A.rek(); if (!ok()) return; }
   if (!F.rekening_id) F.rekening_id = (F.jenis === 'masuk' ? S.rek.find(r => r.jenis !== 'tunai') || S.rek[0] : S.rek[0] || {}).id;
   if (F.jenis !== 'masuk' && !(F.barang || []).length && F.total > 0) { F.barang = [{ nama: F.toko || 'Belanja', jumlah: 1, harga: F.total - (Number(F.ppn) || 0) }]; F.ppnx = F.ppn > 0; }
+  if (F.jenis !== 'masuk') { const ng = (F.barang || []).filter(b => Number(b.harga) < 0); F.barang = (F.barang || []).filter(b => Number(b.harga) >= 0); F.dis0 = (F.dis0 || 0) + ng.reduce((a, b) => a - Number(b.harga), 0); }
   if (F.ppnx == null) { const s = (F.barang || []).reduce((a, b) => a + Number(b.harga), 0); F.ppnx = F.ppn > 0 && s > 0 && Math.abs(s + Number(F.ppn) - F.total) < Math.abs(s - F.total); }
+  if (F.jenis !== 'masuk' && F.diskon == null) { const s = (F.barang || []).reduce((a, b) => a + Number(b.harga), 0) + (F.ppnx ? Number(F.ppn) || 0 : 0); F.diskon = Math.max(F.dis0 || 0, s - (Number(F.total) || 0), 0); }
   S.fo = F; const baru = !F.id, mk = F.jenis === 'masuk', judul = p.hasil ? 'Cek hasil bacaan' : mk ? (baru ? 'Catat pemasukan' : 'Ubah pemasukan') : baru ? 'Catat pengeluaran' : 'Ubah catatan';
   if (mk) {
     render(`${head(judul)}<div class="card c" style="padding:18px 16px"><div class="mu s12 b">Jumlah yang masuk</div><input class="in mn" id="o-tot" inputmode="numeric" placeholder="0" aria-label="Jumlah" value="${fmt(F.total)}" style="font-size:28px;font-weight:800;text-align:center;height:60px;border:0;box-shadow:none;color:var(--pr);margin-top:4px"></div>
@@ -319,7 +321,7 @@ R.form = async (p, ok) => {
   const br = b => `<div class="br row g8" style="margin-top:8px"><input class="in mini fl" data-k="n" placeholder="Nama barang" maxlength="80" value="${E(b.nama)}"><input class="in mini" data-k="j" inputmode="decimal" style="width:52px" aria-label="Jumlah" value="${E(b.jumlah)}"><input class="in mini mn" data-k="h" inputmode="numeric" style="width:92px" aria-label="Harga" value="${fmt(b.harga)}"><button data-a="bx" class="mu" aria-label="Hapus barang">${ic('x', 18)}</button></div>`;
   render(`${head(judul)}${p.hasil ? `<div class="note ${F.cek ? 'w' : 'g'}">${F.cek ? 'Ada yang kurang jelas dibaca. Cek dulu sebelum disimpan.' : 'Struk sudah terbaca. Cek sekali lagi, lalu simpan.'}</div>` : ''}
   <div class="f"><label>Nama toko</label><input class="in" id="o-toko" maxlength="80" value="${E(F.toko)}"></div><div class="f"><label>Tanggal</label><input class="in" id="o-tgl" type="date" value="${E(F.tanggal)}"></div><div class="f"><label>Kategori</label><select class="in" id="o-kat">${opsiKat(F.kategori_id)}</select></div>
-  <div class="row g8" style="align-items:flex-start"><div class="f fl"><label>Total bayar</label><input class="in mn" id="o-tot" inputmode="numeric" value="${fmt(F.total)}"></div><div class="f fl"><label>PPN (pajak, kalau ada)</label><input class="in mn" id="o-ppn" inputmode="numeric" value="${fmt(F.ppn)}"></div></div><div class="mu s12" id="o-th" style="margin-top:6px;line-height:1.5"></div>
+  <div class="row g8" style="align-items:flex-start"><div class="f fl"><label>Total bayar</label><input class="in mn" id="o-tot" inputmode="numeric" value="${fmt(F.total)}"></div><div class="f fl"><label>PPN (pajak, kalau ada)</label><input class="in mn" id="o-ppn" inputmode="numeric" value="${fmt(F.ppn)}"></div></div><div class="f" style="margin-top:10px"><label>Diskon / voucher (kalau ada)</label><input class="in mn" id="o-dis" inputmode="numeric" placeholder="0" value="${fmt(F.diskon)}"></div><div class="mu s12" id="o-th" style="margin-top:6px;line-height:1.5"></div>
   <label id="o-pxw" class="row s13" style="gap:8px;margin-top:8px;display:none"><input type="checkbox" id="o-px" ${F.ppnx ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--pb)">Harga barang belum termasuk PPN (tambahkan ke total)</label>
   ${rekPil(F.rekening_id, 'Bayar pakai')}
   <div class="card"><div class="row sp"><div class="mu s12 b" id="bc">Barang</div><button class="b s13" style="color:var(--pr)" data-a="bt">+ Tambah</button></div><div id="bl">${F.barang.map(br).join('')}</div><div id="bs" class="s12 mt"></div></div>
@@ -328,16 +330,16 @@ R.form = async (p, ok) => {
 };
 const bacaP = () => ({ jumlah: num($('#pj').value), dari: $('#pd').value, ke: $('#pk').value, tanggal: $('#pt').value, biaya: num($('#pb').value) });
 function bacaF() {
-  const F = S.fo; F.toko = $('#o-toko').value.trim(); F.tanggal = $('#o-tgl').value; F.kategori_id = $('#o-kat').value; F.ppn = $('#o-ppn') ? num($('#o-ppn').value) : 0; if ($('#o-rek')) F.rekening_id = $('#o-rek').value; F.ppnx = !!$('#o-px')?.checked;
+  const F = S.fo; F.toko = $('#o-toko').value.trim(); F.tanggal = $('#o-tgl').value; F.kategori_id = $('#o-kat').value; F.ppn = $('#o-ppn') ? num($('#o-ppn').value) : 0; if ($('#o-rek')) F.rekening_id = $('#o-rek').value; F.ppnx = !!$('#o-px')?.checked; F.diskon = $('#o-dis') ? num($('#o-dis').value) : 0;
   F.barang = [...document.querySelectorAll('.br')].map(r => ({ nama: r.querySelector('[data-k=n]').value.trim(), jumlah: Number(String(r.querySelector('[data-k=j]').value).replace(',', '.')) || 1, harga: num(r.querySelector('[data-k=h]').value) })).filter(b => b.nama || b.harga);
-  F.otomatis = F.jenis !== 'masuk'; F.total = F.otomatis ? F.barang.reduce((a, b) => a + b.harga, 0) + (F.ppnx ? F.ppn : 0) : num($('#o-tot').value); return F;
+  F.otomatis = F.jenis !== 'masuk'; F.total = F.otomatis ? F.barang.reduce((a, b) => a + b.harga, 0) - F.diskon + (F.ppnx ? F.ppn : 0) : num($('#o-tot').value); return F;
 }
 // Total dihitung otomatis dari barang. Kalau belum ada barang, Total diisi sendiri.
 function selisih() {
   const c = $('#bc'), t = $('#bs'), o = $('#o-tot'); if (!c) return; const F = bacaF(); c.textContent = `Barang (${F.barang.length})`;
   o.disabled = F.otomatis; o.classList.toggle('ro', F.otomatis); if (F.otomatis) o.value = fmt(F.total) || '0';
   $('#o-pxw').style.display = F.otomatis && F.ppn > 0 ? '' : 'none';
-  $('#o-th').textContent = !F.barang.length ? 'Total terisi sendiri dari barang. Ketuk "+ Tambah" di bagian Barang (misal: Bensin 50.000).' : F.ppnx && F.ppn ? 'Dihitung otomatis: harga barang + PPN.' : 'Dihitung otomatis dari harga barang.';
+  $('#o-th').textContent = !F.barang.length ? 'Total terisi sendiri dari barang. Ketuk "+ Tambah" di bagian Barang (misal: Bensin 50.000).' : 'Dihitung otomatis: harga barang' + (F.diskon ? ' − diskon' : '') + (F.ppnx && F.ppn ? ' + PPN' : '') + '.';
   t.innerHTML = F.barang.some(b => !b.nama) ? '<div class="note w" style="margin-top:8px">Ada barang yang belum diberi nama.</div>' : '';
 }
 
@@ -553,7 +555,7 @@ const H = {
   bx: b => { b.closest('.br').remove(); selisih(); }, 
 
   fsimpan: b => busy(b, async () => {
-    const F = bacaF(), mk = F.jenis === 'masuk'; if (mk && F.total <= 0) throw ramah('Isi jumlah yang masuk dulu'); if (!F.toko) throw ramah(mk ? 'Isi keterangannya dulu, misal: Gaji November' : 'Isi nama tokonya dulu'); if (!/^\d{4}-\d{2}-\d{2}$/.test(F.tanggal)) throw ramah('Isi tanggalnya dulu'); if (F.total <= 0) throw ramah(mk ? 'Isi jumlahnya dulu' : 'Tambah barang dan harganya dulu'); if (F.ppn > F.total) throw ramah('PPN tidak boleh lebih besar dari total'); if (!F.kategori_id) throw ramah('Pilih kategorinya dulu'); if (F.barang.some(b => !b.nama)) throw ramah('Ada barang yang belum diberi nama');
+    const F = bacaF(), mk = F.jenis === 'masuk'; if (mk && F.total <= 0) throw ramah('Isi jumlah yang masuk dulu'); if (!F.toko) throw ramah(mk ? 'Isi keterangannya dulu, misal: Gaji November' : 'Isi nama tokonya dulu'); if (!/^\d{4}-\d{2}-\d{2}$/.test(F.tanggal)) throw ramah('Isi tanggalnya dulu'); if (F.total <= 0) throw ramah(mk ? 'Isi jumlahnya dulu' : 'Tambah barang dan harganya dulu'); if (F.diskon && F.total <= 0) throw ramah('Diskonnya lebih besar dari harga barang. Cek lagi angkanya'); if (F.ppn > F.total) throw ramah('PPN tidak boleh lebih besar dari total'); if (!F.kategori_id) throw ramah('Pilih kategorinya dulu'); if (F.barang.some(b => !b.nama)) throw ramah('Ada barang yang belum diberi nama');
     if (!F.rekening_id) throw ramah(mk ? 'Pilih uangnya masuk ke mana' : 'Pilih bayar pakai apa'); await A.simpan({ id: F.id || null, rekening_id: F.rekening_id, jenis: F.jenis || 'keluar', tanggal: F.tanggal, toko: F.toko, kategori_id: F.kategori_id, total: F.total, ppn: mk ? 0 : F.ppn, sumber: F.sumber, barang: mk ? [] : F.barang }); toast(mk ? 'Pemasukan tersimpan' : 'Catatan tersimpan'); F.id ? history.back() : go('beranda', 0, true);
   }),
   fhapus: b => tanya({ j: 'Hapus catatan ini?', s: 'Catatan yang dihapus tidak bisa dikembalikan.', ya: 'Ya, hapus', r: 1 }, 'fhapus2', b),
@@ -635,7 +637,7 @@ document.addEventListener('input', e => {
   const t = e.target; if (t.classList.contains('mn')) t.value = fmt(num(t.value));
   if (t.id === 'g-p' && S.bg) S.bg.ppnRp = null;
   const i = t.dataset.i; if (i === 'sandi') S.cek?.(); else if (i === 'bg' && $('#gh')) { if (t.type === 'checkbox' || t.tagName === 'SELECT') bacaB(); hitB(); } else if (i === 'fd') { const F = S.fd; F.bln = $('#fb').value ? $('#fb').value + '-01' : ''; clearTimeout(S.dt); S.dt = setTimeout(() => { F.q = $('#fq').value.trim(); muatD(true).catch(x => toast(pesan(x))); }, 300); }
-  else if (t.closest('#bl') || t.id === 'o-ppn' || t.id === 'o-px') selisih();
+  else if (t.closest('#bl') || t.id === 'o-ppn' || t.id === 'o-dis' || t.id === 'o-px') selisih();
 });
 document.addEventListener('change', e => { if (e.target.id === 'g-k' || e.target.id === 'g-t') hitB(); });
 $('#mod').addEventListener('click', e => { if (e.target.id === 'mod') tutup(); });
