@@ -310,6 +310,7 @@ R.form = async (p, ok) => {
   if (F.jenis !== 'masuk') { const ng = (F.barang || []).filter(b => Number(b.harga) < 0); F.barang = (F.barang || []).filter(b => Number(b.harga) >= 0); F.dis0 = (F.dis0 || 0) + ng.reduce((a, b) => a - Number(b.harga), 0); }
   if (F.ppnx == null) { const s = (F.barang || []).reduce((a, b) => a + Number(b.harga), 0); F.ppnx = F.ppn > 0 && s > 0 && Math.abs(s + Number(F.ppn) - F.total) < Math.abs(s - F.total); }
   if (F.jenis !== 'masuk' && F.diskon == null) { const s = (F.barang || []).reduce((a, b) => a + Number(b.harga), 0) + (F.ppnx ? Number(F.ppn) || 0 : 0); F.diskon = Math.max(F.dis0 || 0, s - (Number(F.total) || 0), 0); }
+  if (F.sumber === 'foto' && !F.id && F.jenis !== 'masuk') { const g = (Number(F.total) || 0) - ((F.barang || []).reduce((a, b) => a + Number(b.harga), 0) - (F.diskon || 0) + (F.ppnx ? Number(F.ppn) || 0 : 0)); if (g > 0 && (F.barang || []).length) F.barang.push({ nama: 'Service / biaya lain', jumlah: 1, harga: g }); }
   S.fo = F; const baru = !F.id, mk = F.jenis === 'masuk', judul = p.hasil ? 'Cek hasil bacaan' : mk ? (baru ? 'Catat pemasukan' : 'Ubah pemasukan') : baru ? 'Catat pengeluaran' : 'Ubah catatan';
   if (mk) {
     render(`${head(judul)}<div class="card c" style="padding:18px 16px"><div class="mu s12 b">Jumlah yang masuk</div><input class="in mn" id="o-tot" inputmode="numeric" placeholder="0" aria-label="Jumlah" value="${fmt(F.total)}" style="font-size:28px;font-weight:800;text-align:center;height:60px;border:0;box-shadow:none;color:var(--pr);margin-top:4px"></div>
